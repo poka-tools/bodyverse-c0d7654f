@@ -2727,7 +2727,11 @@ async function hydrateStore(){
 /* ════════ data layer (index-3d.html と完全互換) ════════ */
 const DB_KEY='bodyvis_customers_v1', ACT_KEY='bodyvis_m_active';
 const CDB={
-  load(){try{return JSON.parse(dbGet(DB_KEY)||'{}')}catch{return{}}},
+  // 氏名キーが正（一覧・全ストアの参照元）。中身の name がキーとズレていたらキーに揃える
+  // （ズレたまま c.name を使うと、上部表示が別人になり記録が別の顧客へ保存される）
+  load(){let d; try{d=JSON.parse(dbGet(DB_KEY)||'{}')}catch{return{}}
+    if(d&&typeof d==='object')for(const k in d){const c=d[k]; if(c&&typeof c==='object'&&c.name!==k)c.name=k;}
+    return d},
   save(d){dbSet(DB_KEY,JSON.stringify(d))},
   all(){return this.load()},
   get(n){return this.load()[n]||null},

@@ -139,7 +139,7 @@
       var c = d.customers[nm];
       if (!isObj(c)) { delete d.customers[nm]; return; }
       if (!Array.isArray(c.records)) c.records = [];
-      if (!c.name) c.name = nm;
+      c.name = nm;   // 氏名キーが正。中身の name がズレていてもキーに揃える（ズレは別顧客への誤保存を招く）
     });
     return d;
   }
@@ -159,7 +159,7 @@
     Object.keys(customers).forEach(function (nm) {
       var c = clone(customers[nm]) || {};
       if (!c.id) c.id = uid();
-      if (!c.name) c.name = nm;
+      c.name = nm;
       out[nm] = c;
     });
     return out;
