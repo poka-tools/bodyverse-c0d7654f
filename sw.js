@@ -2,14 +2,13 @@
    Precaches the app shell + all bundled libraries (three.js / chart.js / jszip)
    so the home-screen app works with no network (e.g. inside a gym).
    Bump CACHE_VERSION whenever any precached asset changes to force an update. */
-const CACHE_VERSION = 'bodyverse-v283';
+const CACHE_VERSION = 'bodyverse-v284';
 
 // 画面に出す「今回の変更点」。リリースごとにここを書き換える（新SW＝新コードが正）。
 // 更新バナーは新しいSWにこの内容を問い合わせて表示する。
-const APP_VERSION = 'v283';
+const APP_VERSION = 'v284';
 const RELEASE_NOTES = [
-  'QR・リンク共有が使えなくなっていた不具合を修正しました。ログインしていない環境でも、これまでどおりQRコードとリンクで結果を共有できます。',
-  'レポートに入るQRコードが出ないことがある問題も直しました（読み取りやすい大きさに自動調整します）。'
+  'クライアント一覧で「選択して削除」のあと別の画面に移動して戻ると、クライアントをタップしても切り替わらない不具合を修正しました。'
 ];
 
 const PRECACHE = [
