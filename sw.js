@@ -2,14 +2,14 @@
    Precaches the app shell + all bundled libraries (three.js / chart.js / jszip)
    so the home-screen app works with no network (e.g. inside a gym).
    Bump CACHE_VERSION whenever any precached asset changes to force an update. */
-const CACHE_VERSION = 'bodyverse-v285';
+const CACHE_VERSION = 'bodyverse-v286';
 
 // 画面に出す「今回の変更点」。リリースごとにここを書き換える（新SW＝新コードが正）。
 // 更新バナーは新しいSWにこの内容を問い合わせて表示する。
-const APP_VERSION = 'v285';
+const APP_VERSION = 'v286';
 const RELEASE_NOTES = [
-  'クライアントを選んでも、上に表示される名前が切り替わらないことがある不具合を修正しました。',
-  'この不具合が起きていたクライアントの測定記録が、別のクライアントに保存されてしまう問題もあわせて直しました。'
+  'データ管理に「メニューを自動作成」を追加しました。過去のセッション記録から次回メニューを作り、メニュー未設定の予約にまとめて登録します（端末内で完結・外部送信なし）。自分のAI（ChatGPT・Claudeなど）にコピペで作らせる連携も使えます。',
+  '登録したあとでも「直近の自動作成を取り消す」で元に戻せます（自分で編集したものは触りません）。'
 ];
 
 const PRECACHE = [
@@ -17,6 +17,9 @@ const PRECACHE = [
   './m.html',
   './analysis/analysis-core.js',
   './backup/backup-core.js',
+  './menu-proposal/menu-proposal-core.js',
+  './menu-proposal/menu-generator-core.js',
+  './menu-proposal/menu-ai-bridge-core.js',
   './index-3d.html',
   './manifest.webmanifest',
   './logo-data.js',
