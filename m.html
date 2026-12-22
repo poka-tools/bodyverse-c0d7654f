@@ -2118,6 +2118,18 @@ html.share-mode .sheet,html.share-mode .toast,html.share-mode #mReport{display:n
 .sm-row .sm-b{flex:0 0 auto;font-size:.78rem;font-weight:700;padding:.42rem .72rem;border-radius:9px;background:var(--surf);border:1px solid var(--border);color:var(--text);font-family:inherit;cursor:pointer;white-space:nowrap}
 .sm-row .sm-b.danger{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,transparent)}
 .bk-info{font-size:.72rem;color:var(--muted);line-height:1.7;margin-top:.6rem}
+
+/* ── データ管理（状態カード・グループ・おすすめバッジ） ── */
+.dm-st{display:flex;align-items:center;gap:.8rem;background:var(--surf);border:1px solid var(--border);border-radius:16px;padding:.9rem 1rem;margin:.2rem 0 1.3rem}
+.dm-st.warn{border-color:color-mix(in srgb,var(--red) 45%,transparent);background:color-mix(in srgb,var(--red) 7%,var(--surf))}
+.dm-st-l{flex:1;min-width:0}
+.dm-st-k{font-size:.72rem;font-weight:700;color:var(--muted)}
+.dm-st-v{font-size:1.25rem;font-weight:800;color:var(--text);line-height:1.25}
+.dm-st.warn .dm-st-v{color:var(--red)}
+.dm-st-s{font-size:.72rem;color:var(--muted);margin-top:.15rem}
+.dm-st .btn{flex:0 0 auto;width:auto;padding:.6rem .9rem;margin:0;font-size:.85rem}
+.dm-note{font-size:.76rem;line-height:1.5;color:var(--muted);margin:-.3rem .15rem .55rem}
+.dm-pill{display:inline-block;margin-left:.4rem;font-size:.62rem;font-weight:800;color:var(--blue);background:color-mix(in srgb,var(--blue) 14%,transparent);border-radius:999px;padding:.1rem .45rem;vertical-align:middle}
 /* ── データ引き継ぎ（復元プレビュー） ── */
 .bk-grp-t{font-weight:700;font-size:.82rem;color:var(--muted);margin:0 0 .5rem}
 .imp-counts{background:var(--surf2);border:1px solid var(--border);border-radius:12px;padding:.5rem .8rem}
@@ -9140,27 +9152,53 @@ function openStorageManager(){
 }
 window.openStorageManager=openStorageManager;
 /* データ管理シート／設定で共用するバックアップ操作群（共有・書き出し・取り込み・最終日時・容量） */
+/* データ管理の行（アイコン＋タイトル＋1行説明＋›）。tag は「おすすめ」などの小バッジ */
+function dmRow(icon,title,sub,fn,tag){
+  const r=el('button','mp-row'); r.type='button'; r.onclick=fn;
+  const ico=el('span','mp-row-ic'); ico.innerHTML=ic(icon); r.appendChild(ico);
+  const tb=el('div','mp-row-tb'); const t=el('div','mp-row-t',title);
+  if(tag)t.appendChild(el('span','dm-pill',tag));
+  tb.appendChild(t); tb.appendChild(el('div','mp-row-s',sub)); r.appendChild(tb);
+  r.appendChild(Object.assign(el('span','mp-row-ar'),{textContent:'›'})); return r;
+}
+function dmGroup(title,note,rows){
+  const g=el('div','dm-grp'); g.appendChild(el('div','mp-sec-t',title));
+  if(note)g.appendChild(el('div','dm-note',note));
+  const l=el('div','mp-list'); rows.forEach(x=>l.appendChild(x)); g.appendChild(l); return g;
+}
+/* データ管理シート／設定で共用：状態 → バックアップ・引き継ぎ → メニューの自動作成 → 容量 */
 function buildBackupControls(){
   const wrap=el('div');
-  const lbl1=el('div','bk-grp-t','データをエクスポート'); wrap.appendChild(lbl1);
-  const sh=el('button','btn'); sh.innerHTML=ic('share')+'バックアップを作成（共有・保存）'; sh.onclick=shareBackup; wrap.appendChild(sh);
-  const ex=el('button','btn ghost'); ex.innerHTML=ic('up')+'ファイルに書き出す (JSON)'; ex.style.marginTop='.5rem'; ex.onclick=exportJSON; wrap.appendChild(ex);
-  const enc=el('button','btn ghost'); enc.innerHTML=ic('lock')+'パスワード付きで作成 (.torecal)'; enc.style.marginTop='.5rem'; enc.onclick=exportEncrypted; wrap.appendChild(enc);
-  const lbl2=el('div','bk-grp-t','データをインポート'); lbl2.style.marginTop='1rem'; wrap.appendChild(lbl2);
-  const im=el('button','btn ghost'); im.innerHTML=ic('down')+'ファイルを選択して復元'; im.onclick=()=>$('importFile').click(); wrap.appendChild(im);
-  const lbl3=el('div','bk-grp-t','メニュー案の自動作成'); lbl3.style.marginTop='1rem'; wrap.appendChild(lbl3);
-  const ag=el('button','btn'); ag.innerHTML=ic('check')+'メニューを自動作成（アプリ内）'; ag.onclick=autoGenerateMenus; wrap.appendChild(ag);
-  const aip=el('button','btn ghost'); aip.innerHTML=ic('check')+'スマホのClaudeアプリで作る'; aip.style.marginTop='.5rem'; aip.onclick=openAIPhone; wrap.appendChild(aip);
-  const aib=el('button','btn ghost'); aib.innerHTML=ic('check')+'自分のAIで作る（コピペ連携）'; aib.style.marginTop='.5rem'; aib.onclick=openAIBridge; wrap.appendChild(aib);
-  const mp=el('button','btn ghost'); mp.innerHTML=ic('check')+'メニュー案を取り込む (.torecal)'; mp.style.marginTop='.5rem'; mp.onclick=()=>$('proposalFile').click(); wrap.appendChild(mp);
-  const mpu=el('button','btn ghost'); mpu.innerHTML=ic('down')+'直近の自動作成を取り消す'; mpu.style.marginTop='.5rem'; mpu.onclick=undoAutoMenus; wrap.appendChild(mpu);
-  wrap.appendChild(el('div','sm-note','過去のセッションから次回メニューを作り、メニュー未設定の予約だけに登録します。日程は変えません。データは端末の外に出ません。'));
-  const sm=el('button','btn ghost'); sm.innerHTML=ic('gear')+'保存容量とデータ整理'; sm.style.marginTop='1rem'; sm.onclick=openStorageManager; wrap.appendChild(sm);
-  const info=el('div','bk-info'); wrap.appendChild(info);
-  const d=daysSinceBackup();
-  info.appendChild(el('div',null,'最終バックアップ：'+(d==null?'未実施':(d===0?'今日':d+'日前'))));
-  const usage=el('div',null,'使用容量：計算中…'); info.appendChild(usage);
+  // ① 状態（最終バックアップ・使用容量）＋ すぐ保存
+  const d=daysSinceBackup(); const warn=(d==null)||d>=14;
+  const st=el('div','dm-st'+(warn?' warn':''));
+  const stl=el('div','dm-st-l');
+  stl.appendChild(el('div','dm-st-k','最終バックアップ'));
+  stl.appendChild(el('div','dm-st-v',d==null?'未実施':(d===0?'今日':d+'日前')));
+  const usage=el('div','dm-st-s','使用容量：計算中…'); stl.appendChild(usage);
   storageUsageText().then(t=>{ if(t)usage.textContent=t; else usage.remove(); });
+  st.appendChild(stl);
+  const now=el('button','btn'); now.innerHTML=ic('save')+'今すぐ保存'; now.onclick=shareBackup; st.appendChild(now);
+  wrap.appendChild(st);
+  // ② バックアップ・引き継ぎ
+  wrap.appendChild(dmGroup('バックアップ・引き継ぎ','機種変更や万一のときの控えです。',[
+    dmRow('save','バックアップを作成','共有・保存（LINE・Googleドライブ・端末）',shareBackup,'おすすめ'),
+    dmRow('lock','パスワード付きで保存','暗号化したファイル（.torecal）に書き出す',exportEncrypted),
+    dmRow('doc','ファイルに書き出す','暗号化しないJSONファイル',exportJSON),
+    dmRow('down','ファイルから復元','書き出したファイルを読み込む（機種変更）',()=>$('importFile').click())
+  ]));
+  // ③ メニューの自動作成
+  wrap.appendChild(dmGroup('メニューの自動作成','過去のセッションから次回メニューを作り、メニュー未設定の予約に登録します。日程は変えません。',[
+    dmRow('star','アプリ内で自動作成','ボタン1つ・端末の中だけで完結',autoGenerateMenus,'おすすめ'),
+    dmRow('users','スマホのClaudeアプリで作る','匿名化した履歴を48時間だけ預けてAIに作らせる',openAIPhone),
+    dmRow('share','自分のAIで作る（コピペ）','ChatGPTなどに貼って、返答を貼り戻す',openAIBridge),
+    dmRow('up','メニュー案ファイルを取り込む','PCのAIが作った .torecal を読み込む',()=>$('proposalFile').click()),
+    dmRow('refresh','直近の自動作成を取り消す','編集していないものだけ元に戻す',undoAutoMenus)
+  ]));
+  // ④ 容量
+  wrap.appendChild(dmGroup('保存容量',null,[
+    dmRow('gear','データの整理','容量を確認して、写真や使っていない顧客を整理',openStorageManager)
+  ]));
   return wrap;
 }
 /* ホーム上部のバックアップ督促バナー（顧客がいて、7日以上／未実施のときだけ表示） */
