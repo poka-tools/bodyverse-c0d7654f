@@ -2,13 +2,14 @@
    Precaches the app shell + all bundled libraries (three.js / chart.js / jszip)
    so the home-screen app works with no network (e.g. inside a gym).
    Bump CACHE_VERSION whenever any precached asset changes to force an update. */
-const CACHE_VERSION = 'bodyverse-v287';
+const CACHE_VERSION = 'bodyverse-v288';
 
 // 画面に出す「今回の変更点」。リリースごとにここを書き換える（新SW＝新コードが正）。
 // 更新バナーは新しいSWにこの内容を問い合わせて表示する。
-const APP_VERSION = 'v287';
+const APP_VERSION = 'v288';
 const RELEASE_NOTES = [
-  'メニューの自動作成で、初めての種目の重量が「0」と入らず、空欄で登録されるようにしました。'
+  'メニューの自動作成に「スマホのClaudeアプリで作る」を追加しました。匿名化した履歴だけを48時間預けて、Claudeアプリに頼むとメニュー案が作られます。',
+  '顧客名・体組成・メモ・連絡先は預けません。連携はいつでも解除でき、預けたデータもすぐ削除できます。'
 ];
 
 const PRECACHE = [

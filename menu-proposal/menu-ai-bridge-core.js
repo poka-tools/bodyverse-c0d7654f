@@ -78,6 +78,86 @@
     return { text: lines.join('\n'), slotCount: slots.length, clientCount: names.length };
   }
 
+
+  /* ── スマホ連携: 匿名pack（Workerに一時的に預ける） ──
+     顧客名は C01.. に置換。含めるのは 予約枠(ID・日付・部位) と 直近の種目別履歴(日付・種目・重量・回数) だけ。
+     体組成・メモ・カルテ・連絡先・実名は含めない。sanitizePack は受け取り側（Worker）でも同じものを通す＝余計な項目は落とす。 */
+  var PACK_MAX_CLIENTS = 99, PACK_MAX_SESSIONS = 8, PACK_MAX_SLOTS = 300, PACK_MAX_EX = 12, PACK_MAX_SETS = 8, PACK_STR = 60;
+  var LABEL_RE = /^C\d{2}$/, DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  function clip(x) { return typeof x === 'string' ? x.slice(0, PACK_STR) : ''; }
+
+  function buildPack(o) {
+    var slots = openSlots(o.slots, o.today);
+    var names = []; slots.forEach(function (s) { if (names.indexOf(s.client) < 0) names.push(s.client); });
+    names.sort();
+    if (names.length > PACK_MAX_CLIENTS) throw new Error('対象の顧客が多すぎます（' + PACK_MAX_CLIENTS + '名まで）');
+    var label = {}; names.forEach(function (n, i) { label[n] = 'C' + pad2(i + 1); });
+    var sessions = {};
+    names.forEach(function (n) {
+      sessions[label[n]] = ((o.sessionsByClient && o.sessionsByClient[n]) || []).slice(0, PACK_MAX_SESSIONS).map(function (s) {
+        return { date: s.date, template: s.template || '', part: s.part || '',
+          exercises: (s.exercises || []).map(function (e) {
+            return { name: e.name, part: e.part || '', unit: e.unit === '秒' ? '秒' : '回',
+              sets: (e.sets || []).filter(function (x) { return x && num(x.r); }).map(function (x) { return { w: num(x.w) ? x.w : 0, r: x.r }; }) };
+          }) };
+      });
+    });
+    return sanitizePack({
+      v: 1, createdAt: new Date().toISOString(), today: o.today,
+      schedule: slots.map(function (s) { return { id: s.id, client: label[s.client], date: s.date, part: s.part || '', exercises: [] }; }),
+      sessions: sessions
+    });
+  }
+
+  // 形が不正なら例外。許可した項目だけで作り直して返す（名前などが紛れ込んでも落とす）。
+  function sanitizePack(p) {
+    if (!p || typeof p !== 'object' || p.v !== 1) throw new Error('packの形式が不正です');
+    if (!Array.isArray(p.schedule) || p.schedule.length > PACK_MAX_SLOTS) throw new Error('予約枠の数が不正です');
+    if (!p.sessions || typeof p.sessions !== 'object' || Array.isArray(p.sessions)) throw new Error('履歴の形式が不正です');
+    var labels = Object.keys(p.sessions);
+    if (labels.length > PACK_MAX_CLIENTS) throw new Error('顧客が多すぎます');
+    var out = { v: 1, createdAt: clip(p.createdAt), today: DATE_RE.test(p.today) ? p.today : '', schedule: [], sessions: {} };
+    p.schedule.forEach(function (s) {
+      if (!s || typeof s.id !== 'string' || !s.id || s.id.length > 40 || !LABEL_RE.test(s.client) || !DATE_RE.test(s.date)) throw new Error('予約枠の内容が不正です');
+      out.schedule.push({ id: s.id, client: s.client, date: s.date, part: clip(s.part), exercises: [] });
+    });
+    labels.forEach(function (lb) {
+      if (!LABEL_RE.test(lb) || !Array.isArray(p.sessions[lb])) throw new Error('履歴の内容が不正です');
+      out.sessions[lb] = p.sessions[lb].slice(0, PACK_MAX_SESSIONS).map(function (s) {
+        if (!s || !DATE_RE.test(s.date)) throw new Error('履歴の日付が不正です');
+        return { date: s.date, template: clip(s.template), part: clip(s.part),
+          exercises: (Array.isArray(s.exercises) ? s.exercises : []).slice(0, PACK_MAX_EX).map(function (e) {
+            return { name: clip(e && e.name), part: clip(e && e.part), unit: e && e.unit === '秒' ? '秒' : '回',
+              sets: (Array.isArray(e && e.sets) ? e.sets : []).slice(0, PACK_MAX_SETS).filter(function (x) { return x && num(x.r); })
+                .map(function (x) { return { w: num(x.w) ? x.w : 0, r: x.r }; }) };
+          }) };
+      });
+    });
+    return out;
+  }
+
+
+  // スマホのClaudeアプリ（コネクタ経由）に送る依頼文。ツールの使い方・案の作り方を1通で伝える。
+  function connectorPrompt() {
+    return [
+      'トレカルのコネクタを使って、メニュー未設定の予約枠に次回メニュー案を作って保存してください。',
+      '',
+      '手順：',
+      '1. list_open_slots で予約枠を取得（枠が無ければ、その旨を伝えて終了）。',
+      '2. 枠がある人ごとに get_progression_hints と get_client_history（weeks=8）を呼ぶ。',
+      '3. 枠ごとに案を作り、save_proposals を1回だけ呼んで保存する。',
+      '4. 保存した件数と、除外された件数・理由を3行以内で教えてください。',
+      '',
+      '案の作り方：',
+      '・get_progression_hints の suggestion を根拠にする。伸びている種目は重量か回数を小さく上げ、停滞が続く種目は重量を下げて回数を調整するか種目を入れ替える。',
+      '・前回から14日超空いている人は重量を据え置きか軽めに。直近の実施と部位が偏らないように。枠に part の指定があればそれを優先。',
+      '・重量は前回の最大重量の+10%以内。履歴のない種目は重量0。1メニューは最大8種目、1種目は最大6セット。',
+      '・種目名は履歴にある名前か標準の種目名を、一字一句そのまま使う。',
+      '・memo に理由を1行で書く。',
+      'save_proposals の items は {slotId, template, part, exercises:[{name, sets:[{w, r}]}], memo} の配列です。'
+    ].join('\n');
+  }
+
   function extractJson(text) {
     var t = String(text || '');
     if (t.length > MAX_RESPONSE) throw new Error('返答が長すぎます');
@@ -138,5 +218,6 @@
     };
   }
 
-  return { buildPrompt: buildPrompt, parseResponse: parseResponse, openSlots: openSlots, extractJson: extractJson };
+  return { buildPrompt: buildPrompt, parseResponse: parseResponse, openSlots: openSlots, extractJson: extractJson,
+    buildPack: buildPack, sanitizePack: sanitizePack, connectorPrompt: connectorPrompt };
 });

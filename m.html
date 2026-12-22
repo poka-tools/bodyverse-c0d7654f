@@ -9150,6 +9150,7 @@ function buildBackupControls(){
   const im=el('button','btn ghost'); im.innerHTML=ic('down')+'ファイルを選択して復元'; im.onclick=()=>$('importFile').click(); wrap.appendChild(im);
   const lbl3=el('div','bk-grp-t','メニュー案の自動作成'); lbl3.style.marginTop='1rem'; wrap.appendChild(lbl3);
   const ag=el('button','btn'); ag.innerHTML=ic('check')+'メニューを自動作成（アプリ内）'; ag.onclick=autoGenerateMenus; wrap.appendChild(ag);
+  const aip=el('button','btn ghost'); aip.innerHTML=ic('check')+'スマホのClaudeアプリで作る'; aip.style.marginTop='.5rem'; aip.onclick=openAIPhone; wrap.appendChild(aip);
   const aib=el('button','btn ghost'); aib.innerHTML=ic('check')+'自分のAIで作る（コピペ連携）'; aib.style.marginTop='.5rem'; aib.onclick=openAIBridge; wrap.appendChild(aib);
   const mp=el('button','btn ghost'); mp.innerHTML=ic('check')+'メニュー案を取り込む (.torecal)'; mp.style.marginTop='.5rem'; mp.onclick=()=>$('proposalFile').click(); wrap.appendChild(mp);
   const mpu=el('button','btn ghost'); mpu.innerHTML=ic('down')+'直近の自動作成を取り消す'; mpu.style.marginTop='.5rem'; mpu.onclick=undoAutoMenus; wrap.appendChild(mpu);
@@ -9404,6 +9405,23 @@ function aiBridgeCopy(text,done){
   if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(ok,()=>{ done&&done(true); }); }
   else done&&done(true);
 }
+/* AIの返答(JSON文字列)を端末内の実データで検証 → 件数を確認 → 登録。コピペ連携・スマホ連携で共用。
+   onApplied は登録を実行した直後に呼ぶ（スマホ連携: 預けたデータの削除）。 */
+function aiBridgeReview(text,onApplied){
+  const today=todayISO(), sessionsByClient=SDB.load(), names=EXERCISE_NAMES_ALL();
+  const topWeights={};
+  Object.keys(sessionsByClient).forEach(c=>{ const ss=sessionsByClient[c]||[]; const mm={};
+    ss.slice(0,6).forEach(se=>(se.exercises||[]).forEach(e=>{ if(mm[e.name]==null){ const a=TMenuGen.appearances(ss,e.name)[0]; if(a)mm[e.name]=a.top.w; } })); topWeights[c]=mm; });
+  let r;
+  try{ r=TMenuAI.parseResponse(text,{today,slots:SCHED.all(),allowedNames:names,topWeights,batchId:'ai-'+today.replace(/-/g,'')+'-'+Date.now().toString(36)}); }
+  catch(err){ showInfoModal({icon:'warn',title:'読み取れません',text:'AIの返答からメニュー案を読み取れませんでした。\n「JSONだけ出力」と指定して、もう一度お願いしてみてください。\n（'+((err&&err.message)||'')+'）',btn:'OK'}); return; }
+  const rej=Object.keys(r.rejected).reduce((a,k)=>a+r.rejected[k],0);
+  if(!r.file.items.length){ showInfoModal({icon:'warn',title:'登録できる案がありません',text:'AIの案はすべて除外されました（'+Object.keys(r.rejected).map(k=>(AI_REJECT_LABEL[k]||k)+' '+r.rejected[k]+'件').join('、')+'）。',btn:'OK'}); return; }
+  const lines=['AIの案 '+r.file.items.length+'件を登録します。'];
+  if(rej)lines.push('除外 '+rej+'件：'+Object.keys(r.rejected).map(k=>(AI_REJECT_LABEL[k]||k)+' '+r.rejected[k]).join('、'));
+  lines.push('\n日程は変えません。あとから「直近の自動作成を取り消す」で戻せます。');
+  uiConfirm(lines.join('\n'),()=>{ applyMenuProposals(r.file); if(onApplied)onApplied(); },{icon:'check',title:'AIの案を登録',ok:'登録する'});
+}
 function openAIBridge(){
   const today=todayISO();
   const sessionsByClient=SDB.load();
@@ -9420,26 +9438,76 @@ function openAIBridge(){
   const lb=el('div','bk-grp-t','③ AIの返答を貼り付け'); lb.style.marginTop='1rem'; box.appendChild(lb);
   const ta=el('textarea','inp'); ta.rows=6; ta.placeholder='ここにAIの返答（JSON）を貼り付け'; ta.style.cssText='width:100%;font-size:.8rem'; box.appendChild(ta);
   const go=el('button','btn'); go.style.marginTop='.5rem'; go.innerHTML=ic('check')+'確認して登録';
-  go.onclick=()=>{
-    const topWeights={};
-    Object.keys(sessionsByClient).forEach(c=>{ const ss=sessionsByClient[c]||[]; const m={};
-      ss.slice(0,6).forEach(se=>(se.exercises||[]).forEach(e=>{ if(m[e.name]==null){ const a=TMenuGen.appearances(ss,e.name)[0]; if(a)m[e.name]=a.top.w; } })); topWeights[c]=m; });
-    let r;
-    try{ r=TMenuAI.parseResponse(ta.value,{today,slots:SCHED.all(),allowedNames:names,topWeights,batchId:'ai-'+today.replace(/-/g,'')+'-'+Date.now().toString(36)}); }
-    catch(err){ showInfoModal({icon:'warn',title:'読み取れません',text:'AIの返答からメニュー案を読み取れませんでした。\n「JSONだけ出力」と指定して、もう一度お願いしてみてください。\n（'+((err&&err.message)||'')+'）',btn:'OK'}); return; }
-    const rej=Object.keys(r.rejected).reduce((a,k)=>a+r.rejected[k],0);
-    if(!r.file.items.length){ showInfoModal({icon:'warn',title:'登録できる案がありません',text:'AIの案はすべて除外されました（'+Object.keys(r.rejected).map(k=>(AI_REJECT_LABEL[k]||k)+' '+r.rejected[k]+'件').join('、')+'）。',btn:'OK'}); return; }
-    const lines=['AIの案 '+r.file.items.length+'件を登録します。'];
-    if(rej)lines.push('除外 '+rej+'件：'+Object.keys(r.rejected).map(k=>(AI_REJECT_LABEL[k]||k)+' '+r.rejected[k]).join('、'));
-    lines.push('\n日程は変えません。あとから「直近の自動作成を取り消す」で戻せます。');
-    uiConfirm(lines.join('\n'),()=>applyMenuProposals(r.file),{icon:'check',title:'AIの案を登録',ok:'登録する'});
-  };
+  go.onclick=()=>aiBridgeReview(ta.value);
   box.appendChild(go);
   box.appendChild(optRow('閉じる',closeSheet));
   openSheetNode(box);
 }
 const AI_REJECT_LABEL={no_slot:'対象外の枠',duplicate:'重複',invalid:'内容が不正',unknown_exercise:'知らない種目',weight_jump:'重量の上げすぎ'};
 function EXERCISE_NAMES_ALL(){ const a=Object.keys(EX_TO_PART); try{ (XDB.all?XDB.all():[]).forEach(x=>{ if(x&&x.name&&a.indexOf(x.name)<0)a.push(x.name); }); }catch(_){} return a; }
+/* ── スマホのClaudeアプリで作る（コネクタ連携） ──
+   匿名化した履歴(pack)を Cloudflare Worker に48時間だけ預け、ClaudeがMCPで読んで案を保存 → 受け取って検証・登録。
+   預けるのは 匿名ID(C01…)・予約枠ID/日付・種目名・重量・回数 だけ（実名・体組成・メモ・連絡先は含めない）。
+   認証は端末内で作る43文字のトークン（URLの一部）。解除すると預けたデータを消し、トークンも捨てる。 */
+const MENU_WORKER='https://trekaru-menu.web000marketing.workers.dev';
+const MENU_TOKEN_KEY='bodyvis_menu_ai_token_v1';
+function menuAiToken(create){
+  try{ let t=localStorage.getItem(MENU_TOKEN_KEY); if(t&&/^[A-Za-z0-9_-]{43}$/.test(t))return t; if(!create)return '';
+    const b=new Uint8Array(32); crypto.getRandomValues(b);
+    t=btoa(String.fromCharCode.apply(null,b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    localStorage.setItem(MENU_TOKEN_KEY,t); return t; }catch(_){ return ''; }
+}
+async function menuAiFetch(path,opts){
+  const t=menuAiToken(false); if(!t)throw new Error('連携がまだ設定されていません');
+  const r=await fetch(MENU_WORKER+path,Object.assign({},opts,{headers:Object.assign({Authorization:'Bearer '+t},(opts&&opts.headers)||{})}));
+  return r;
+}
+async function menuAiDeposit(){
+  const today=todayISO();
+  let pack; try{ pack=TMenuAI.buildPack({today,slots:SCHED.all(),sessionsByClient:SDB.load()}); }catch(e){ toast(e.message||'履歴を作れませんでした'); return false; }
+  if(!pack.schedule.length){ toast('メニュー未設定の予約（今日から2週間以内）がありません'); return false; }
+  try{
+    const r=await menuAiFetch('/api/pack',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(pack)});
+    if(!r.ok){ toast('預けられませんでした（'+r.status+'）'); return false; }
+    toast('預けました（予約'+pack.schedule.length+'件・48時間で自動削除）'); return true;
+  }catch(_){ toast('通信できませんでした。電波を確認してください'); return false; }
+}
+async function menuAiReceive(){
+  try{
+    const r=await menuAiFetch('/api/proposals',{method:'GET'});
+    if(r.status===404){ showInfoModal({icon:'info',title:'まだ案がありません',text:'Claudeアプリで「トレカルのメニューを作って」と送り、完了してからもう一度押してください。',btn:'OK'}); return; }
+    if(!r.ok){ toast('受け取れませんでした（'+r.status+'）'); return; }
+    const d=await r.json();
+    aiBridgeReview(JSON.stringify({items:d.items||[]}),()=>{ menuAiFetch('/api/all',{method:'DELETE'}).catch(()=>{}); });   // 登録後は預けたデータも消す
+  }catch(_){ toast('通信できませんでした。電波を確認してください'); }
+}
+function menuAiRevoke(){
+  uiConfirm('預けたデータをすぐ削除し、このコネクタのURLを無効にします。\n\nClaudeアプリ側のコネクタ（トレカル）も、あとで削除してください。',async()=>{
+    try{ await menuAiFetch('/api/all',{method:'DELETE'}); }catch(_){}
+    try{ localStorage.removeItem(MENU_TOKEN_KEY); }catch(_){}
+    toast('連携を解除しました'); closeSheet();
+  },{icon:'warn',title:'連携を解除',ok:'解除する',danger:true});
+}
+function openAIPhone(){
+  const box=el('div'); box.appendChild(Object.assign(el('h3'),{textContent:'スマホのClaudeアプリで作る'}));
+  box.appendChild(el('div','sm-note','履歴を一時的に預けて、Claudeアプリに頼むと、メニュー案が作られます。預けるのは匿名ID・予約枠・種目名・重量・回数だけ。顧客名・体組成・メモ・連絡先は預けません。48時間で自動削除されます。'));
+  const copyBtn=(label,getText,msg)=>{ const b=el('button','btn ghost'); b.style.marginTop='.5rem'; b.innerHTML=ic('share')+label;
+    b.onclick=()=>aiBridgeCopy(getText(),(failed)=>{ if(failed)toast('コピーできませんでした'); }); return b; };
+  const s1=el('div','bk-grp-t','① 最初に1回：Claudeアプリにコネクタを追加'); s1.style.marginTop='.8rem'; box.appendChild(s1);
+  box.appendChild(el('div','sm-note','Claude（claude.ai）→ 設定 → コネクタ → カスタムコネクタを追加 → 名前は「トレカル」、URLは下のものを貼り付け。'));
+  box.appendChild(copyBtn('コネクタのURLをコピー',()=>MENU_WORKER+'/mcp/'+menuAiToken(true)));
+  box.appendChild(el('div','sm-note','⚠️このURLは他人に教えないでください（知っている人は預けた履歴を読めます）。'));
+  const s2=el('div','bk-grp-t','② 履歴を預ける'); s2.style.marginTop='1rem'; box.appendChild(s2);
+  const dep=el('button','btn'); dep.innerHTML=ic('up')+'匿名化した履歴を預ける'; dep.onclick=()=>{ menuAiToken(true); menuAiDeposit(); }; box.appendChild(dep);
+  const s3=el('div','bk-grp-t','③ Claudeアプリで頼む'); s3.style.marginTop='1rem'; box.appendChild(s3);
+  box.appendChild(el('div','sm-note','Claudeアプリで新しいチャットを開き、コネクタ「トレカル」をオンにして、下の依頼文を貼り付けて送信します。'));
+  box.appendChild(copyBtn('依頼文をコピー',()=>TMenuAI.connectorPrompt()));
+  const s4=el('div','bk-grp-t','④ 案を受け取る'); s4.style.marginTop='1rem'; box.appendChild(s4);
+  const rc=el('button','btn'); rc.innerHTML=ic('down')+'AIの案を受け取る'; rc.onclick=menuAiReceive; box.appendChild(rc);
+  const rv=el('button','btn ghost'); rv.style.marginTop='1.2rem'; rv.innerHTML=ic('warn')+'連携を解除（預けたデータを削除）'; rv.onclick=menuAiRevoke; box.appendChild(rv);
+  box.appendChild(optRow('閉じる',closeSheet));
+  openSheetNode(box);
+}
 function undoAutoMenus(){
   const batch=TMenuProposal.latestBatch(SCHED.all(),MDB.all());
   if(!batch){ toast('取り消せる自動作成はありません'); return; }
