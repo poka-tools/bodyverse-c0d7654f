@@ -57,7 +57,7 @@
       for (var j = 0; j < e.sets.length; j++) {
         var s = e.sets[j];
         if (!isObj(s) || !num(s.w) || !num(s.r)) return { ok: false, reason: 'invalid' };
-        sets.push({ w: String(s.w), r: String(s.r), done: false });
+        sets.push({ w: s.w > 0 ? String(s.w) : '', r: String(s.r), done: false });   // 0kg＝重量未設定は空欄（アプリの新規セットと同じ）
       }
       var ex = { name: name, part: str(e.part).slice(0, MAX_PART), sets: sets };
       if (e.unit === '秒') ex.unit = '秒';
